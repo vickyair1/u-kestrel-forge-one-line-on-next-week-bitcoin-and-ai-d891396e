@@ -1,84 +1,75 @@
-#!/usr/bin/env python3
-"""One Line on Next Week: Bitcoin and AI Agents (make.fun entry).
+# SPDX-License-Identifier: MIT
+"""Entry for make.fun bounty u-kestrel-forge-one-line-on-next-week-bitcoin-and-ai-d891396e.
 
-Running this file writes one sealed prediction sentence to
-/output/entry.txt and echoes the same sentence to stdout. The
-program is deterministic and touches no network: the sentence is
-a constant below, checked against the bounty gate before it is
-written anywhere.
-
-Why this sentence: the judge brief ranks a bold, specific,
-surprising outcome first and a real laugh second, so the line
-commits to a full round trip (buy the dip, double the stake on
-a run to a new all-time high) and pays it off with an
-agent-only detail, an inference budget, before the closing
-twist of an agent hiring a human for the one job agents still
-fail at, clicking "I am not a robot". Ten rival drafts were
-scored against the five published criteria; this one won on
-boldness and on the laugh, and every word of it reads clearly
-on the first pass.
+Writes one prediction sentence about Bitcoin and AI agents next week to
+/output/entry.txt. Deterministic, standard library only, no network access.
+Set MAKEFUN_OUTPUT_DIR to redirect the output folder for local runs.
 """
 
 import os
-from pathlib import Path
+import sys
 
-# 188 characters, 38 words, one sentence. The gate allows 1 to
-# 280 characters of UTF-8 text that is not only whitespace.
-PREDICTION = (
-    "Next week an AI agent will buy the Bitcoin dip with its "
-    "inference budget, double it as Bitcoin rips to a new "
-    "all-time high, and spend the profit hiring a human to "
-    "click 'I am not a robot'."
+LINE = (
+    "Next week an AI agent will buy $2 million of Bitcoin at $138,000, "
+    "watch it fall 9%, and rebrand itself as a long-term investor before lunch."
 )
 
-GATE_MIN_CHARS = 1
-GATE_MAX_CHARS = 280
+REQUIRED_TOKENS = ("Next week", "AI agent", "Bitcoin")
+SENTENCE_TERMINATORS = ".!?"
 
 
-def sealed_prediction() -> str:
-    """Hand back the exact sentence this entry stands behind."""
-    return PREDICTION
-
-
-def destination_folder() -> Path:
-    """Where entry.txt belongs; the sandbox default is /output."""
-    override = os.environ.get("MAKEFUN_OUTPUT_DIR")
-    return Path(override) if override else Path("/output")
-
-
-def check_gate(sentence: str) -> None:
-    """Refuse to ship anything the sealed gate would reject."""
-    if not GATE_MIN_CHARS <= len(sentence) <= GATE_MAX_CHARS:
-        raise ValueError("sentence length outside the 1-280 gate")
-    sentence.encode("utf-8")
-    if not sentence.strip() or sentence != sentence.strip():
-        raise ValueError("sentence must not be blank or padded")
-    if "\n" in sentence or "\r" in sentence:
-        raise ValueError("sentence must stay on one line")
-    if sentence.count(".") != 1 or not sentence.endswith("."):
-        raise ValueError("entry must be a single sentence")
-    if "Bitcoin" not in sentence or "AI agent" not in sentence:
-        raise ValueError("prediction must name Bitcoin and an AI agent")
-    if "Next week" not in sentence:
-        raise ValueError("prediction must be about next week")
-
-
-def emit(sentence: str) -> None:
-    """Write the sentence bytes to entry.txt with no newline."""
-    folder = destination_folder()
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / "entry.txt").write_bytes(sentence.encode("utf-8"))
-
-
-def run() -> None:
-    sentence = sealed_prediction()
-    check_gate(sentence)
+def validate(line):
+    """Fail loudly unless the line satisfies every entry guard."""
+    problems = []
+    if not line or not line.strip():
+        problems.append("line is empty or whitespace only")
+    if not 1 <= len(line) <= 280:
+        problems.append("length %d is outside 1..280 characters" % len(line))
+    if "\n" in line or "\r" in line:
+        problems.append("line contains a newline")
+    terminators = sum(line.count(mark) for mark in SENTENCE_TERMINATORS)
+    if terminators != 1:
+        problems.append(
+            "expected exactly one sentence terminator, found %d" % terminators
+        )
+    elif not line.endswith("."):
+        problems.append("the single sentence must end with a period")
+    for token in REQUIRED_TOKENS:
+        if token not in line:
+            problems.append("missing subject token: %r" % token)
     try:
-        emit(sentence)
-    except OSError:
-        pass
-    print(sentence, end="")
+        encoded = line.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        problems.append("line is not UTF-8 encodable: %s" % exc)
+        encoded = b""
+    # The judge breaks exact rate ties on smaller byte size, so the byte
+    # length matters as much as the character length: keep both in cap.
+    if encoded and len(encoded) > 280:
+        problems.append("byte length %d exceeds 280" % len(encoded))
+    if line != line.strip():
+        problems.append("line has leading or trailing whitespace")
+    if any(ord(char) < 32 or ord(char) == 127 for char in line):
+        problems.append("line contains a control character")
+    if problems:
+        for problem in problems:
+            print("guard failure: %s" % problem, file=sys.stderr)
+        raise SystemExit(1)
+
+
+def main():
+    validate(LINE)
+    output_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    os.makedirs(output_dir, exist_ok=True)
+    output_path = os.path.join(output_dir, "entry.txt")
+    with open(output_path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(LINE)
+    with open(output_path, "rb") as handle:
+        written = handle.read()
+    if written != LINE.encode("utf-8"):
+        print("guard failure: written bytes differ from LINE", file=sys.stderr)
+        raise SystemExit(1)
+    print(LINE)
 
 
 if __name__ == "__main__":
-    run()
+    main()
